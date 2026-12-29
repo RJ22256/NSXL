@@ -116,7 +116,7 @@ final class LocalServer {
 
         byte[] out;
         synchronized (drawLock) {
-            Drawable d = ctx.getPackageManager().getApplicationIcon(pkg);
+            Drawable d = iconOf(pkg);
             Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(bmp);
             c.drawColor(Color.WHITE);
@@ -158,7 +158,7 @@ final class LocalServer {
         if (cached != null) return cached;
         byte[] out;
         synchronized (drawLock) {
-            Bitmap bmp = render(ctx.getPackageManager().getApplicationIcon(pkg), size);
+            Bitmap bmp = render(iconOf(pkg), size);
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             bmp.compress(Bitmap.CompressFormat.PNG, 100, bos);
             bmp.recycle();
@@ -166,6 +166,11 @@ final class LocalServer {
         }
         cache.put(key, out);
         return out;
+    }
+
+    /** An app's icon, or a kept shortcut's (ids starting sc:). */
+    private Drawable iconOf(String pkg) throws Exception {
+        return pkg.startsWith("sc:") ? Shortcuts.icon(ctx, pkg) : ctx.getPackageManager().getApplicationIcon(pkg);
     }
 
     private static Bitmap render(Drawable d, int s) {

@@ -139,5 +139,28 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Invisible" />
+
+        <!-- "Add to Home screen" from any app, while NSXL is the home app -->
+        <activity
+            android:name=".PinShortcutActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Invisible">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+            </intent-filter>
+        </activity>
+
+        <!-- the older way apps add home screen shortcuts -->
+        <receiver
+            android:name=".LegacyShortcutReceiver"
+            android:exported="true"
+            android:permission="com.android.launcher.permission.INSTALL_SHORTCUT">
+            <intent-filter>
+                <action android:name="com.android.launcher.action.INSTALL_SHORTCUT" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

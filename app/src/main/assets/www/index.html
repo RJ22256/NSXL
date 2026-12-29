@@ -1285,12 +1285,40 @@ function renameApp(pkg) {
 }
 const isGameish = a => a.game || !!store.get('added', {})[a.pkg];
 
+/* ---------- shortcuts from Android's home screen ---------- */
+function needHomeApp() {
+  openDialog('Make NSXL your home app', 'Android only shares app shortcuts with the home app. Set NSXL as your home app, then add shortcuts from here, or use "Add to Home screen" in any app.',
+    [{ label: 'Set as Home app', primary: true, run: () => nb('openSettings', 'home') }, { label: 'Not now' }]);
+}
+function shortcutPicker() {
+  let st; try { st = JSON.parse(nb('shortcutsAvailable') || '{}'); } catch (e) { st = {}; }
+  if (!st.home) return needHomeApp();
+  const apps = (st.apps || []).filter(x => x.shortcuts.length).sort((x, y) => x.label.localeCompare(y.label));
+  if (!apps.length) return toast('None of your apps offer shortcuts');
+  openMenu('Add shortcuts', apps.map(x => ({ label: x.label + ' (' + x.shortcuts.length + ')', run: () => setTimeout(() => openMenu(x.label, x.shortcuts.map(sc => ({
+    label: (sc.added ? '✓ ' : '') + sc.label,
+    run: () => {
+      if (sc.added) return toast(sc.label + ' is already on NSXL');
+      const id = nb('addShortcut', x.pkg, sc.sid);
+      if (id) window.onShortcutAdded(id); else toast("Couldn't add that shortcut");
+    } }))), 200) })));
+}
+function removeShortcut(id) {
+  const a = BY[id]; nb('removeShortcut', id);
+  const h = store.get('hidden', {}); delete h[id]; store.set('hidden', h);
+  reloadApps(); toast('Removed ' + (a ? a.label : 'shortcut'));
+}
+window.onShortcutAdded = id => {
+  reloadApps();
+  const a = BY[id]; toast((a ? a.label : 'Shortcut') + ' is on your Home');
+};
+
 // games put in a folder live only in that folder
 function inFolders() { const s = new Set(); store.get('folders', []).forEach(f => (f.apps || []).forEach(p => s.add(p))); return s; }
 function homeList() {
   const added = store.get('added', {}), hidden = store.get('hidden', {}), played = store.get('played', {}), inF = inFolders();
   const key = p => Math.max(played[p] || 0, added[p] || 0, (BY[p] && BY[p].installed) || 0);
-  return APPS.filter(a => (a.game || added[a.pkg]) && !hidden[a.pkg] && !inF.has(a.pkg)).map(a => a.pkg).sort((x, y) => key(y) - key(x));
+  return APPS.filter(a => (a.game || a.shortcut || added[a.pkg]) && !hidden[a.pkg] && !inF.has(a.pkg)).map(a => a.pkg).sort((x, y) => key(y) - key(x));
 }
 // what Home shows, in order: games (most recent first, or your own order) and folders. Folder keys are "folder:<id>".
 function homeKeys() {
@@ -2666,7 +2694,8 @@ function appOptions(pkg, start) {
   img.onerror = () => art.remove();      // no picture: no icon at all
   img.src = artUrl(pkg, 256);
   art.appendChild(img); head.appendChild(art);
-  head.appendChild(el('div', 'swT', `<h2>${esc(a.label)}</h2><span>${esc(a.label !== a.orig ? a.orig : (a.game ? 'Game' : 'App'))}</span>`));
+  head.appendChild(el('div', 'swT', `<h2>${esc(a.label)}</h2><span>${esc(a.shortcut ? 'Shortcut · ' + (a.ofLabel || a.of) : a.label !== a.orig ? a.orig : (a.game ? 'Game' : 'App'))}</span>`));
+  const real = a.shortcut ? a.of : pkg;   // a shortcut's app
   const wrap = el('div'); wrap.append(head, el('div', 'swRule'));
   let sheet;
   sheet = openPaneSheet({
@@ -2680,7 +2709,7 @@ function appOptions(pkg, start) {
           return src ? [paneRow(pane, 'Via ' + src, { desc: 'Opens this game in ' + src + '.', val: '<span class="chev">›</span>', run: () => nb('storePage', pkg) })] : [];
         }
         const r = [paneRow(pane, 'Via Google Play', { desc: 'Opens this game in the Play Store, where you can update it.', val: '<span class="chev">›</span>',
-          run: () => nb('openUrl', 'https://play.google.com/store/apps/details?id=' + encodeURIComponent(pkg), 'com.android.vending') })];
+          run: () => nb('openUrl', 'https://play.google.com/store/apps/details?id=' + encodeURIComponent(real), 'com.android.vending') })];
         pane.appendChild(el('div', 'paneNote', 'Android keeps games up to date through the Play Store. Updates for games installed some other way come from wherever you got them.'));
         return r;
       } },
@@ -2701,7 +2730,8 @@ function appOptions(pkg, start) {
           paneRow(pane, 'Rename', { val: esc(a.label), run: () => { popOverlay(true); renameApp(pkg); } }),
           a.label !== a.orig ? paneRow(pane, 'Use original name', { val: esc(a.orig), run: () => { const n = store.get('names', {}); delete n[pkg]; store.set('names', n); popOverlay(true); reloadApps(); } }) : null,
           PC ? paneRow(pane, pkg.startsWith('steam:') ? 'Show in Steam' : 'Open install folder', { val: '<span class="chev">›</span>', run: () => nb('appInfo', pkg) })
-             : paneRow(pane, 'App info', { desc: 'Storage, permissions and notifications in Android.', val: '<span class="chev">›</span>', run: () => nb('appInfo', pkg) }),
+             : paneRow(pane, 'App info', { desc: 'Storage, permissions and notifications in Android.', val: '<span class="chev">›</span>', run: () => nb('appInfo', real) }),
+          a.shortcut ? paneRow(pane, 'Remove shortcut', { desc: 'Takes this shortcut off NSXL. ' + esc(a.ofLabel || 'The app') + ' stays installed.', danger: true, run: () => { popOverlay(true); removeShortcut(pkg); } }) :
           PC && pkg.startsWith('exe:') ? paneRow(pane, 'Remove from NSXL', { desc: 'Takes it off NSXL. Nothing is deleted from your PC.', danger: true, run: () => { popOverlay(true); nb('uninstall', pkg); } })
              : paneRow(pane, 'Uninstall', { danger: true, run: () => nb('uninstall', pkg) }),
         ];
@@ -3638,6 +3668,8 @@ const SETTINGS = [
   ] },
   { name: 'System', rows: () => [
     { type: 'action', label: 'Home app', value: () => nb('isDefaultHome') ? 'NSXL ✓' : 'Set as Home app', run: () => nb('openSettings', 'home') },
+    ...(PC ? [] : [{ type: 'action', label: 'Add shortcuts', desc: 'Shortcuts apps offer when you long-press their icon, like a chat, a playlist or a new tab. Anything you "Add to Home screen" from an app lands on NSXL too.',
+      value: () => { const n = APPS.filter(a => a.shortcut).length; return n ? n + (n === 1 ? ' shortcut' : ' shortcuts') : 'Add'; }, run: () => shortcutPicker() }]),
     { type: 'choice', label: 'Screen orientation', key: 'orientation', options: [['landscape', 'Landscape'], ['auto', 'Auto-rotate']], after: () => nb('setOrientation', cfg.orientation) },
     { type: 'toggle', label: 'Hide status & navigation bars', key: 'immersive', after: () => nb('setImmersive', cfg.immersive) },
     { type: 'action', label: 'Android settings', value: () => '', run: () => nb('openSettings', 'system') },
@@ -3905,6 +3937,8 @@ function makeMock() {
     hasVideo: () => true,
     pickVideo: () => { let p = 0; const t = setInterval(() => { p += 20; window.onVideoProgress(p); if (p >= 100) { clearInterval(t); window.onVideoPicked(true, ''); } }, 120); },
     isDefaultHome: () => false,
+    shortcutsAvailable: () => JSON.stringify({ home: true, apps: [{ pkg: 'com.spotify.music', label: 'Spotify', shortcuts: [{ sid: 'search', label: 'Search', added: false }, { sid: 'liked', label: 'Liked Songs', added: false }] }] }),
+    addShortcut: (pkg, sid) => '', removeShortcut: () => {},
     sdk: () => 34,
     region: () => 'GB',
     canSleep: () => true, sleepNow: () => toast('(the screen would turn off now)'), firstLoad: () => true,
