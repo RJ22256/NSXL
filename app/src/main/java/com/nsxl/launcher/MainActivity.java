@@ -404,6 +404,7 @@ public class MainActivity extends Activity {
     String launchStyle = "zoom";
 
     void launchApp(String pkg, float x, float y, float w, float h) {
+        if (pkg.startsWith("sc:")) { launchShortcut(pkg, x, y, w, h); return; }
         Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
         if (i == null) {
             jsToast("Can't open this app");
@@ -428,6 +429,17 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             jsToast("Can't open this app");
         }
+    }
+
+    private void launchShortcut(String id, float x, float y, float w, float h) {
+        float d = getResources().getDisplayMetrics().density;
+        android.graphics.Rect from = w > 0 && h > 0 ? new android.graphics.Rect(Math.round(x * d), Math.round(y * d), Math.round((x + w) * d), Math.round((y + h) * d)) : null;
+        Bundle opts = w > 0 && h > 0 && web != null && !"fade".equals(launchStyle) && !"instant".equals(launchStyle)
+                ? ActivityOptions.makeScaleUpAnimation(web, from.left, from.top, Math.max(1, from.width()), Math.max(1, from.height())).toBundle()
+                : ActivityOptions.makeCustomAnimation(this, R.anim.launch_fade_in, R.anim.launch_hold).toBundle();
+        String err = Shortcuts.launch(this, id, from, opts);
+        if (err != null) { jsToast(err); return; }
+        getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("lastLaunched", id).apply();
     }
 
     // ------------------------------------------------------------------ controller input

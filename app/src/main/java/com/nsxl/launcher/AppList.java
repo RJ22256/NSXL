@@ -57,6 +57,7 @@ final class AppList {
             } catch (JSONException ignored) { }
             arr.put(o);
         }
+        Shortcuts.appendTo(c, arr);   // shortcuts kept from Android's home screen
         return arr.toString();
     }
 

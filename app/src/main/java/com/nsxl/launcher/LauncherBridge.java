@@ -60,6 +60,16 @@ final class LauncherBridge {
         start(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null)));
     }
 
+    // ---------------------------------------------------------------- shortcuts from Android's home screen
+    @JavascriptInterface
+    public String shortcutsAvailable() { return Shortcuts.available(a); }
+
+    @JavascriptInterface
+    public String addShortcut(String pkg, String sid) { return Shortcuts.addFromApp(a, pkg, sid); }
+
+    @JavascriptInterface
+    public void removeShortcut(String id) { Shortcuts.remove(a, id); }
+
     @SuppressWarnings("deprecation")
     @JavascriptInterface
     public void uninstall(String pkg) {
